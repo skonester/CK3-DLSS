@@ -176,3 +176,9 @@ To try the untested DLSS 310.9.16 runtime pair, build a test bundle with
 Built on DLSS5 Feeder, ReShade, VORT shaders, RenoDX and RHI, Lilium HDR shaders, and NVIDIA DLSS.
 See [`THIRD-PARTY-NOTICES.md`](ck3-package/THIRD-PARTY-NOTICES.md) and
 [`THIRD-PARTY-LICENSES`](ck3-package/THIRD-PARTY-LICENSES).
+
+## Screenshots
+
+| Vanilla | DLSS 5 |
+| :---: | :---: |
+| [<img src="resources/normal.png" alt="The same court scene without DLSS 5">](resources/normal.png) | [<img src="resources/dlss5.png" alt="The same court scene with DLSS 5">](resources/dlss5.png) |
