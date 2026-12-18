@@ -15,6 +15,11 @@
 **Crusader Kings III**: more lifelike faces, hair and clothing on every portrait, from your ruler
 in the corner of the map to the council and character windows.
 
+<p align="center">
+  <img src="resources/ck3-dlss5-comparison.jpg" alt="The same character without and with DLSS 5" width="900">
+  <br><sub>The same character in the court scene: vanilla on the left, DLSS 5 on the right (photo mode, <b>End</b>).</sub>
+</p>
+
 > [!TIP]
 > **For the portrait enhancements, pick the DLSS 5 Extended profile in the installer.** The app
 > shows it with an *Experimental* tag because it uses a community DLSS 5 runtime, but it's the
