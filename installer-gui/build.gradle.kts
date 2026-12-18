@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "com.ck3dlss"
-version = "1.0.7"
+version = "2.0.0"
 
 kotlin {
     jvmToolchain(21)

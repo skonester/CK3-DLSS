@@ -20,20 +20,14 @@ $temp = Join-Path ([IO.Path]::GetTempPath()) ('ck3-dlss-private-test-' + [guid]:
 $output = Join-Path $PSScriptRoot 'release\CK3-DLSS-Private-Test'
 New-Item -ItemType Directory -Path $temp -Force | Out-Null
 try {
-    $feeder = Join-Path $temp 'dlss5-feed.addon64'
-    $layer = Join-Path $temp 'feed-vk-layer.zip'
-    Write-Host '[CK3 DLSS test] Downloading the upstream feeder test binary...'
-    Invoke-WebRequest -Uri 'https://github.com/jlrouzies-fr/DLSS5-Feeder/releases/latest/download/dlss5-feed.addon64' `
-        -OutFile $feeder -UseBasicParsing -Headers @{ 'User-Agent' = 'CK3-DLSS-Private-Test' }
-    Write-Host '[CK3 DLSS test] Downloading the feeder Vulkan layer...'
-    Invoke-WebRequest -Uri 'https://github.com/jlrouzies-fr/DLSS5-Feeder/releases/latest/download/feed-vk-layer.zip' `
-        -OutFile $layer -UseBasicParsing -Headers @{ 'User-Agent' = 'CK3-DLSS-Private-Test' }
+    # Upstream no longer publishes standalone feeder/layer downloads, and its generic feeder
+    # lacks the CK3 portrait path. Use the committed CK3 feeder; the builder supplies the layer.
+    $feeder = Join-Path $PSScriptRoot 'ck3-package\binaries\dlss-payload\dlss5-feed.addon64'
+    if (-not (Test-Path -LiteralPath $feeder -PathType Leaf)) { throw "The committed CK3 feeder was not found: '$feeder'" }
 
     & (Join-Path $PSScriptRoot 'Build-CK3-Package.ps1') `
         -FeederAddon $feeder `
-        -FeedLayerZip $layer `
         -OutputDirectory $output `
-        -AllowUpstreamFeederForTesting `
         -KeepStagingDirectory
 
     Write-Host "[CK3 DLSS test] Deploying the test package to '$resolvedGame'..."

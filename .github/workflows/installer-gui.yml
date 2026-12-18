@@ -11,13 +11,19 @@ on:
   pull_request:
     paths:
       - "installer-gui/**"
+      - "ck3-package/**"
       - ".github/workflows/installer-gui.yml"
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Publish a release with this tag (for example v1.0.1). Leave empty to only build."
+        description: "Publish a release with this tag (for example v2.0.1). Leave empty to only build."
         required: false
         default: ""
+
+# One release at a time, so two quick pushes cannot both publish the same version.
+concurrency:
+  group: installer-gui-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -31,6 +37,27 @@ jobs:
       - uses: actions/checkout@v5
         with:
           lfs: false   # the app doesn't need the runtime files
+
+      - name: Check the package
+        shell: pwsh
+        working-directory: .
+        run: |
+          # Files the installer refuses to run without (DLSS5-CK3.ps1 Test-BootstrapPackage).
+          $required = 'DLSS5-CK3.ps1', 'Graphics-Dependency-Setup.ps1', 'DLSS-Runtime-Setup.ps1',
+            'binaries/dxgi.dll', 'binaries/dlss-payload/dlss5-feed.addon64', 'binaries/ReShade.ini', 'binaries/DLSS5-CK3.ini',
+            'binaries/reshade-shaders/Shaders/DLSS5_Feed.fx', 'binaries/dlss5-vulkan/ReShade64.json',
+            'binaries/dlss5-vulkan/VkLayer_feed_vk.dll', 'binaries/dlss5-vulkan/VkLayer_feed_vk.json'
+          $missing = $required | Where-Object { -not (Test-Path (Join-Path ck3-package $_)) }
+          if ($missing) { throw "package is missing: $($missing -join ', ')" }
+          # A fresh DLSS 5 install must start in portrait mode; full-frame DLSS 5 runs CK3 at ~17 fps.
+          $src = Get-Content ck3-package/DLSS-Runtime-Setup.ps1 -Raw
+          Invoke-Expression ([regex]::Match($src, '(?s)function New-DefaultFeederConfig.*?\r?\n\}\r?\n').Value)
+          foreach ($mode in 'DLSS5', 'DLSS5Extended', 'NativeStreamline') {
+            if ((New-DefaultFeederConfig $mode) -notmatch '(?m)^portrait_mode=1') { throw "$mode default config does not enable portrait mode" }
+            # Texture-space portraits remove the rectangle around characters (Frontier 3).
+            if ((New-DefaultFeederConfig $mode) -notmatch '(?m)^portrait_texture=1') { throw "$mode default config does not enable texture-space portraits" }
+          }
+          'package checks passed'
 
       - uses: actions/setup-java@v5
         with:
@@ -62,7 +89,7 @@ jobs:
 
   release:
     needs: build
-    # Every push to main that changes the app or package, a v* tag, or a manual run with a tag.
+    # A push to main that changes the app or package (once per app version), a v* tag, or a manual run with a tag.
     if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) || github.event.inputs.release_tag != ''
     runs-on: windows-latest
     permissions:
@@ -72,32 +99,41 @@ jobs:
         with:
           lfs: true    # the DLSS runtime files live in Git LFS
 
+      - name: Work out the release tag
+        id: tag
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ github.event.inputs.release_tag }}
+        run: |
+          # The app's version (installer-gui/build.gradle.kts) is the release version.
+          $version = [regex]::Match((Get-Content installer-gui/build.gradle.kts -Raw), '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
+          if (-not $version) { throw 'version not found in installer-gui/build.gradle.kts' }
+          $skip = 'false'
+          if ($env:INPUT_TAG) { $tag = $env:INPUT_TAG }
+          elseif ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $tag = $env:GITHUB_REF_NAME
+            if ($tag -ne "v$version") { throw "tag $tag does not match the app version $version in installer-gui/build.gradle.kts" }
+          }
+          else {
+            # A push to main publishes each version once; bump the version to release again.
+            $tag = "v$version"
+            gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+            if ($LASTEXITCODE -eq 0) { $skip = 'true'; "::notice::Release $tag already exists; bump the version in installer-gui/build.gradle.kts to publish a new one." }
+            $global:LASTEXITCODE = 0
+          }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "skip=$skip" >> $env:GITHUB_OUTPUT
+          "release tag: $tag (skip=$skip)"
+
       - uses: actions/download-artifact@v8
+        if: steps.tag.outputs.skip != 'true'
         with:
           name: CK3-DLSS-Installer
           path: artifact
 
-      - name: Check the package
-        shell: pwsh
-        run: |
-          # Files the installer refuses to run without (DLSS5-CK3.ps1 Test-BootstrapPackage).
-          $required = 'DLSS5-CK3.ps1', 'Graphics-Dependency-Setup.ps1', 'DLSS-Runtime-Setup.ps1',
-            'binaries/dxgi.dll', 'binaries/dlss-payload/dlss5-feed.addon64', 'binaries/ReShade.ini', 'binaries/DLSS5-CK3.ini',
-            'binaries/reshade-shaders/Shaders/DLSS5_Feed.fx', 'binaries/dlss5-vulkan/ReShade64.json',
-            'binaries/dlss5-vulkan/VkLayer_feed_vk.dll', 'binaries/dlss5-vulkan/VkLayer_feed_vk.json'
-          $missing = $required | Where-Object { -not (Test-Path (Join-Path ck3-package $_)) }
-          if ($missing) { throw "package is missing: $($missing -join ', ')" }
-          # A fresh DLSS 5 install must start in portrait mode; full-frame DLSS 5 runs CK3 at ~17 fps.
-          $src = Get-Content ck3-package/DLSS-Runtime-Setup.ps1 -Raw
-          Invoke-Expression ([regex]::Match($src, '(?s)function New-DefaultFeederConfig.*?\r?\n\}\r?\n').Value)
-          foreach ($mode in 'DLSS5', 'DLSS5Extended', 'NativeStreamline') {
-            if ((New-DefaultFeederConfig $mode) -notmatch '(?m)^portrait_mode=1') { throw "$mode default config does not enable portrait mode" }
-            # Texture-space portraits remove the rectangle around characters (Frontier 3).
-            if ((New-DefaultFeederConfig $mode) -notmatch '(?m)^portrait_texture=1') { throw "$mode default config does not enable texture-space portraits" }
-          }
-          'package checks passed'
-
       - name: Assemble CK3-DLSS.zip
+        if: steps.tag.outputs.skip != 'true'
         shell: pwsh
         run: |
           # Every runtime must be the real file, not an LFS pointer.
@@ -119,10 +155,11 @@ jobs:
           "{0:N0} MB" -f ((Get-Item dist/CK3-DLSS.zip).Length / 1MB)
 
       - name: Publish the release
+        if: steps.tag.outputs.skip != 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || format('v1.0.{0}', github.run_number) }}
+          TAG: ${{ steps.tag.outputs.tag }}
         run: |
           $notes = @'
           **Download CK3-DLSS.zip below.**
@@ -131,6 +168,7 @@ jobs:
           2. Open `tools\CK3-DLSS-Installer\CK3 DLSS Installer.exe`.
           3. Pick a profile, tick the license box, press Install. The app copies everything into your Crusader Kings III folder.
           4. Press Launch CK3. In game, **F6** turns DLSS 5 on or off and **Home** opens the ReShade menu.
+          5. For pose pictures in the barbershop or court scene, hide the UI and press **End** (photo mode: DLSS 5 on the whole screen, about 15 fps). Press **End** again to go back.
 
           To remove everything, open the app and press Uninstall.
           '@

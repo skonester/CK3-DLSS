@@ -49,7 +49,7 @@
 #include "feed_vk_present64.h"
 #include "feed_vk_hook.h"   // in-process vkCreateDevice hook: appends the interop extensions the transport needs
 
-#define FEED_VERSION "ck3-frontier3-tex.2"
+#define FEED_VERSION "ck3-frontier3-tex.4"
 
 extern "C" __declspec(dllexport) const char *NAME = "DLSS 5 Feed " FEED_VERSION;
 extern "C" __declspec(dllexport) const char *DESCRIPTION =
@@ -269,6 +269,11 @@ struct Cfg
 static Cfg g_cfg = { 1, 2, -1, -1, -1, 0, 180, 0, 3, 60, 0, 1.0f, 1.0f, 1, 0, 0, 48, 16, 400, 0, 0, 0 };
 static bool g_portrait_cover = false;   // portrait_coverage=1 with portrait_mode=1 at start-up (texture usage is set at creation)
 static bool g_portrait_tex = false;     // portrait_texture=1 with portrait_mode=1 at start-up
+// Photo mode: NR on the whole screen. The barbershop and the court scene draw the character
+// straight to the screen, not as a GUI portrait, so portrait mode leaves them untouched.
+// Toggled with End or from the overlay, never saved: full-frame NR runs CK3 at ~15 fps on an RTX 3060.
+static constexpr uint32_t kPhotoKey = VK_END;
+static bool g_photo = false;
 
 static void CfgPath(char *out)
 {
@@ -2437,6 +2442,15 @@ static int EnsureShadow(reshade::api::device *dev, const ptex::Tex &t)
     return int(g_tex_shadows.size() - 1);
 }
 
+static void SetPhotoMode(bool on)
+{
+    if (g_photo == on) return;
+    g_photo = on;
+    g.frame_ready = false;   // full screen and portrait atlas need differently sized features
+    g.need_reset = true;
+    Log("[feed] photo mode %s", on ? "on: DLSS 5 on the whole screen (hide the UI for clean shots)" : "off: back to portraits");
+}
+
 static void FeedFrameVkTex(reshade::api::effect_runtime *rt, reshade::api::command_list *cl)
 {
     using namespace reshade::api;
@@ -2491,7 +2505,19 @@ static void FeedFrameVkTex(reshade::api::effect_runtime *rt, reshade::api::comma
     }
     if (!g.session_ready) ok = InitSessionVk(rt);
     const DXGI_FORMAT tf = DXGI_FORMAT_R8G8B8A8_UNORM;   // the Portrait textures' format (filtered above)
-    const bool needs_build = !g.frame_ready || fw != g.width || fh != g.height || tf != g.bb_fmt;
+    // Keep the feature while this frame's atlas fits inside it: items keep their offsets and the
+    // rest of the feature is cleared. Every create runs through the DLSS 5 add-on, and one that
+    // crashed there (RenoDX 4.55, 2026-12-18) left its lock held and took the game down on the
+    // next present, so an atlas shrink or reshape must not cost a rebuild. When the atlas does
+    // not fit, grow to the union of both sizes if that stays within the portrait budget.
+    const bool same_fmt = g.frame_ready && tf == g.bb_fmt;
+    const bool needs_build = !same_fmt || fw > g.width || fh > g.height;
+    UINT bw = fw, bh = fh;
+    if (needs_build && same_fmt)
+    {
+        const UINT uw = (std::max)(fw, g.width), uh = (std::max)(fh, g.height);
+        if (uint64_t(uw) * uh <= uint64_t(g_cfg.portrait_budget) * 1000) { bw = uw; bh = uh; }
+    }
     if (ok && g_renodx_present && needs_build && g.create_grace < g_cfg.create_delay)
     {
         if (++g.create_grace == 1)
@@ -2500,9 +2526,9 @@ static void FeedFrameVkTex(reshade::api::effect_runtime *rt, reshade::api::comma
     }
     if (ok && needs_build)
     {
-        Log("[feed] building: %ux%u portrait texture atlas (Vulkan transport)", fw, fh);
+        Log("[feed] building: %ux%u feature for a %ux%u portrait texture atlas (Vulkan transport)", bw, bh, fw, fh);
         fstats::g_note.build = true;
-        ok = BuildResourcesVk(fw, fh, tf);
+        ok = BuildResourcesVk(bw, bh, tf);
         if (!ok) FeedFail("resource build");
         else g.consecutive_fails = 0;
     }
@@ -2658,7 +2684,7 @@ static void FeedFrameVkTex(reshade::api::effect_runtime *rt, reshade::api::comma
         const UINT64 fn = ++g.frames_done;
         g.consecutive_fails = 0;
         if (fn <= static_cast<UINT64>(g_cfg.log_frames) || (fn % 1800) == 0)
-            Log("[feed] frame %llu delivered (%ux%u portrait texture atlas, %u enhanced texture(s), reset=%d)", fn, g.width, g.height,
+            Log("[feed] frame %llu delivered (%ux%u feature, %u enhanced texture(s), reset=%d)", fn, g.width, g.height,
                 published, reset);
         if (g_renodx_present && g_cfg.warmup_rebuild > 0 && !g.warmup_done && !g_renodx_lazy && fn >= static_cast<UINT64>(g_cfg.warmup_rebuild))
         {
@@ -2687,7 +2713,8 @@ static void FeedFrameVk(reshade::api::effect_runtime *rt, reshade::api::command_
     static UINT64 calls = 0;
     if ((calls++ % 60) == 0 && CfgReload()) g.frame_ready = false;
     if (!g_cfg.enabled || g_cfg.mode == 0) return;
-    if (g_portrait_tex && g_cfg.portrait_mode && g_cfg.mode == 2)
+    if (g_cfg.portrait_mode && rt->is_key_pressed(kPhotoKey)) SetPhotoMode(!g_photo);
+    if (g_portrait_tex && g_cfg.portrait_mode && g_cfg.mode == 2 && !g_photo)
     {
         FeedFrameVkTex(rt, cl);
         QueryPerformanceCounter(&t1);
@@ -2754,7 +2781,7 @@ static void FeedFrameVk(reshade::api::effect_runtime *rt, reshade::api::command_
 
     // Portrait mode: the shared textures and the feature are atlas-sized; no visible
     // eligible portraits means no neural evaluation and an untouched game frame.
-    const bool portraits = g_cfg.portrait_mode != 0 && g_cfg.mode == 2;
+    const bool portraits = g_cfg.portrait_mode != 0 && g_cfg.mode == 2 && !g_photo;
     UINT fw = w, fh = h;
     std::vector<dump::PRect> rects;
     if (portraits)
@@ -3529,6 +3556,12 @@ static void DrawOverlay(reshade::api::effect_runtime *)
     bool rebuild_requested = false;
     bool enabled = g_cfg.enabled != 0;
     if (ImGui::Checkbox("Enabled", &enabled)) { g_cfg.enabled = enabled ? 1 : 0; dirty = true; }
+    if (g_cfg.portrait_mode)
+    {
+        bool photo = g_photo;
+        if (ImGui::Checkbox("Photo mode (End): DLSS 5 on the whole screen", &photo)) SetPhotoMode(photo);
+        ImGui::TextDisabled("For the barbershop and court scene. Hide the UI first; about 15 fps while on.");
+    }
 
     ImGui::Separator();
     ImGui::TextUnformatted("Status");

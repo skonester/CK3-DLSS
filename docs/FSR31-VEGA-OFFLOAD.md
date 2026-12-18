@@ -123,13 +123,13 @@ The initial capability investigation changed no game installation, driver settin
 
 ## Follow-up: basic Flet preflight app
 
-Launch `Run Vega FSR Preflight.cmd` from the repository root. The implementation and instructions are in [tools/vega-fsr-probe](tools/vega-fsr-probe/README.md).
+Launch `Run Vega FSR Preflight.cmd` from the repository root. The implementation and instructions are in [tools/vega-fsr-probe](../tools/vega-fsr-probe/README.md).
 
 The app queries the Vulkan driver directly and offers generic GPU checks plus **Benchmark FSR 3.1**. The benchmark uses a separately installed, pinned official runtime and promotes only the tested FSR 3.1.3 row after matching-adapter execution and validated output. JSON/Markdown reports and preview PNGs remain local.
 
 ### Recorded findings from the user's report
 
-Source: [vega-fsr-20261105-224910-426850.json](tools/vega-fsr-probe/reports/vega-fsr-20261105-224910-426850.json), captured **2026-11-05 at 22:49:02 CST** (`2026-11-06T04:49:02.866730+00:00`). This records the earlier generic buffer baseline. The actual FSR measurements below determine the current implementation decision. Raw reports are local, ignored diagnostic artifacts; the findings are preserved here.
+Source: [vega-fsr-20261105-224910-426850.json](../tools/vega-fsr-probe/reports/vega-fsr-20261105-224910-426850.json), captured **2026-11-05 at 22:49:02 CST** (`2026-11-06T04:49:02.866730+00:00`). This records the earlier generic buffer baseline. The actual FSR measurements below determine the current implementation decision. Raw reports are local, ignored diagnostic artifacts; the findings are preserved here.
 
 - **Separate AMD device: passed.** A logical Vulkan device and compute queue were created on AMD Radeon(TM) Graphics, PCI `1002:1638`, rather than on the RTX 3060.
 - **Compute correctness: passed.** All **65,536 uint32 results** matched the CPU oracle. Submission wall time was **0.1587 ms**; this includes submission/wait overhead and is not an FSR execution time.
@@ -166,7 +166,7 @@ This earlier report explicitly records `fsr_runtime_executed=false`: it justifie
 
 ## Actual FSR 3.1.3 comparison and decision
 
-Primary source: [fsr-1080p-comparison.json](tools/vega-fsr-probe/reports/fsr-1080p-comparison.json), captured **2026-11-05 at 23:08:59 CST**. This report records `fsr_runtime_executed=true` and passed all three paths. The official signed Vulkan DLL is from [AMD SDK v1.1.3, pinned commit](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/tree/54fbaafdc34716811751bea5032700e78f5a0f33). The **3.1.3 provider is selected explicitly**, with no FSR 2/4 fallback. Runtime SHA-256: `04a455bb7c01af1adc630f3be41bd85689b6a8565199e25b09696240750f6d1e`.
+Primary source: [fsr-1080p-comparison.json](../tools/vega-fsr-probe/reports/fsr-1080p-comparison.json), captured **2026-11-05 at 23:08:59 CST**. This report records `fsr_runtime_executed=true` and passed all three paths. The official signed Vulkan DLL is from [AMD SDK v1.1.3, pinned commit](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/tree/54fbaafdc34716811751bea5032700e78f5a0f33). The **3.1.3 provider is selected explicitly**, with no FSR 2/4 fallback. Runtime SHA-256: `04a455bb7c01af1adc630f3be41bd85689b6a8565199e25b09696240750f6d1e`.
 
 The primary workload is 1280x720 input → 1920x1080 output, **20 measured samples after five warmups per path**, automatic exposure enabled and sharpening disabled. Inputs are a jittered static analytic gradient/checker plane, constant depth and zero unjittered motion. Input scene preparation/upload and output validation are outside timing. Context/shader creation is excluded and reported separately.
 
@@ -178,9 +178,9 @@ The primary workload is 1280x720 input → 1920x1080 output, **20 measured sampl
 
 Wall timings include CPU/Python recording, submissions and waits. The complete offload measurement additionally includes packing color/depth/motion images, host-staged transfers, AMD FSR, and uploading the returned output image onto NVIDIA. Actual payloads are **14,745,600 input bytes** and **16,588,800 output bytes**. This is an image benchmark, not an estimate formed by adding the earlier generic buffer timing to FSR timing.
 
-A [desktop-app verification rerun](tools/vega-fsr-probe/reports/vega-fsr-20261105-231754-994585.json) measured **1.46 ms** direct versus **17.45 ms** full-offload median, again passing all output checks. The variation does not change the result: offloading was about **11.9x** slower in that run.
+A [desktop-app verification rerun](../tools/vega-fsr-probe/reports/vega-fsr-20261105-231754-994585.json) measured **1.46 ms** direct versus **17.45 ms** full-offload median, again passing all output checks. The variation does not change the result: offloading was about **11.9x** slower in that run.
 
-**Output validation passed:** all output values were finite; red/green analytic gradients passed their checks; cross-GPU RGB mean absolute error was **0.000395**, with p99 absolute error **0.001953** (tolerances 0.005 / 0.025). NVIDIA and AMD output need not be bit-identical, but **every byte of every AMD output returned to NVIDIA matched**. [NVIDIA preview](tools/vega-fsr-probe/reports/fsr-1080p-comparison/previews/nvidia-fsr.png) and [offloaded preview](tools/vega-fsr-probe/reports/fsr-1080p-comparison/previews/offloaded-fsr.png) are sRGB display conversions; validation uses float16 output.
+**Output validation passed:** all output values were finite; red/green analytic gradients passed their checks; cross-GPU RGB mean absolute error was **0.000395**, with p99 absolute error **0.001953** (tolerances 0.005 / 0.025). NVIDIA and AMD output need not be bit-identical, but **every byte of every AMD output returned to NVIDIA matched**. [NVIDIA preview](../tools/vega-fsr-probe/reports/fsr-1080p-comparison/previews/nvidia-fsr.png) and [offloaded preview](../tools/vega-fsr-probe/reports/fsr-1080p-comparison/previews/offloaded-fsr.png) are sRGB display conversions; validation uses float16 output.
 
 Additional preset validation used ten measured samples after five warmups per path:
 
@@ -189,7 +189,7 @@ Additional preset validation used ten measured samples after five warmups per pa
 | 720p (854x480 → 1280x720) | 0.8251 ms | 7.9660 ms | 9.65x |
 | 1440p (1706x960 → 2560x1440) | 1.9050 ms | 32.2942 ms | 16.95x |
 
-Sources: [720p validation](tools/vega-fsr-probe/reports/fsr-720p-validation.json), [1440p validation](tools/vega-fsr-probe/reports/fsr-1440p-validation.json). Both passed dispatch, analytic output, cross-GPU tolerance and returned-image checks.
+Sources: [720p validation](../tools/vega-fsr-probe/reports/fsr-720p-validation.json), [1440p validation](../tools/vega-fsr-probe/reports/fsr-1440p-validation.json). Both passed dispatch, analytic output, cross-GPU tolerance and returned-image checks.
 
 **Conclusion:** the tested 1080p serial offload route adds **17.6951 ms** median versus direct NVIDIA FSR, making that stage **14.61x slower**. Even Vega's isolated FSR GPU work is about nine times the RTX's. The offload median alone exceeds a 60 FPS frame's 16.67 ms budget before the game's existing work is counted. Keep the benchmark available, but do not implement this route as an optional CK3 performance feature on the tested 5700G/RTX 3060 system.
 
@@ -218,7 +218,7 @@ A subsequent five-second live smoke capture saved **107 verified FSR frames**:
 | Verified FSR input / output | 1280x720 / 1920x1080 |
 | Rendering / processing GPU | RTX 3060 / RTX 3060 |
 
-Source: [capture](tools/vega-fsr-probe/reports/ck3-cpu-conversion-20261106/measurement-20261106-000125.json), [diagnosis and older run summary](tools/vega-fsr-probe/reports/ck3-cpu-conversion-20261106/diagnosis.json), [bridge frames](tools/vega-fsr-probe/reports/ck3-cpu-conversion-20261106/after-frames.csv), [worker stage timings](tools/vega-fsr-probe/reports/ck3-cpu-conversion-20261106/after-worker-timings.csv). Raw diagnostic artifacts remain local and ignored by Git. The capture occurred at 00:01 CST on November 6, 2026 (`06:01Z`). Component medians need not sum to the median total, and readback waiting can include preceding game GPU work.
+Source: [capture](../tools/vega-fsr-probe/reports/ck3-cpu-conversion-20261106/measurement-20261106-000125.json), [diagnosis and older run summary](../tools/vega-fsr-probe/reports/ck3-cpu-conversion-20261106/diagnosis.json), [bridge frames](../tools/vega-fsr-probe/reports/ck3-cpu-conversion-20261106/after-frames.csv), [worker stage timings](../tools/vega-fsr-probe/reports/ck3-cpu-conversion-20261106/after-worker-timings.csv). Raw diagnostic artifacts remain local and ignored by Git. The capture occurred at 00:01 CST on November 6, 2026 (`06:01Z`). Component medians need not sum to the median total, and readback waiting can include preceding game GPU work.
 
 These are **uncontrolled smoke captures**, with changing camera/portrait state and desktop activity. They diagnose the severe CPU conversion stall and verify live delivery; they are not a matched gameplay speedup measurement. The full bridge still consumes substantial frame time even on NVIDIA. A useful performance feature needs GPU-side conversion and an in-process NVIDIA path that retains images on the GPU. A separate Vega route still needs its own live comparison; its earlier synthetic result remains unfavorable.
 
@@ -230,6 +230,6 @@ From PowerShell: `CK3-FSR-Measurement.ps1 -Action Compare -GameRoot <CK3 folder>
 
 Reports are saved under `binaries/fsr-measurements/<session>/` in the game directory. `frames.csv` includes readback, worker wait, CPU copies and return-upload timing; `worker-timings.csv` separates conversion, submission/wait and FSR GPU timestamps. Capture rejects missing FSR frames and wrong output dimensions. An optional portrait-log snapshot being locked by CK3 no longer invalidates the saved core report.
 
-After closing CK3, press **Restore settings**. The script restores only the graphics/portrait keys it changed and the prior measurement add-on state; it preserves unrelated preferences and reports. The same actions are available in [CK3-FSR-Measurement.ps1](ck3-package/CK3-FSR-Measurement.ps1) using `-Action Start/Capture/Restore`, `-Mode Off/Dedicated/Integrated`, and `-GameRoot <CK3 folder>`.
+After closing CK3, press **Restore settings**. The script restores only the graphics/portrait keys it changed and the prior measurement add-on state; it preserves unrelated preferences and reports. The same actions are available in [CK3-FSR-Measurement.ps1](../ck3-package/CK3-FSR-Measurement.ps1) using `-Action Start/Capture/Restore`, `-Mode Off/Dedicated/Integrated`, and `-GameRoot <CK3 folder>`.
 
 To rebuild locally, run `build-ck3-fsr-measure.cmd` and `Stage-CK3-FsrMeasurement.ps1`; the latter requires the existing probe Python environment and pinned official runtime. The staged bundle references that local Python executable and is not a portable public installer. Rebuild the Kotlin app with `Build-Installer-GUI.ps1` after UI/backend changes. Validation for this fix passed 31 Python tests, 16 Kotlin backend tests, the native builds and the settings round-trip checks.

@@ -270,9 +270,12 @@ private fun InstallerScreen(backend: InstallerBackend, owner: AwtWindow) {
                 )
             }
 
-            if (active == InstallProfile.DLSS5_EXTENDED || measurementPending) {
+            // Developer-only: the FSR tools are staged in a source checkout, never shipped. Released
+            // packages show the panel only if a measurement left settings to restore.
+            val measurementTools = backend.measurementReady()
+            if ((active == InstallProfile.DLSS5_EXTENDED && measurementTools) || measurementPending) {
                 FsrMeasurementPanel(
-                    mode = fsrMode, onMode = { fsrMode = it }, ready = backend.measurementReady(),
+                    mode = fsrMode, onMode = { fsrMode = it }, ready = measurementTools,
                     busy = busy, gameRunning = gameRunning, pending = measurementPending,
                     onAction = { action ->
                         root?.let { target -> run("FSR measurement: ${action.name}") { onLine -> backend.runMeasurement(action, fsrMode, target, onLine) } }

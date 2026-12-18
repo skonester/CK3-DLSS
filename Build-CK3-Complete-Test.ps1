@@ -8,6 +8,9 @@ param(
     [string]$InstallProfile = 'DLSS45',
     [string]$SettingsPath,
     [string]$StreamlineRuntimeDirectory,
+    # DLSS5Extended pair. 310.9.16-RTX20-50 is an unvalidated candidate for a test session.
+    [ValidateSet('310.8.SF-v2', '310.9.16-RTX20-50')]
+    [string]$ExtendedNr = '310.8.SF-v2',
     [switch]$InstallAfterDeploy,
     [switch]$ForceDownload
 )
@@ -29,6 +32,10 @@ $script:Expected = @{
     NrExtended = '6eb209e764f39872625debd6abaf45e2bb6322f6f270f781f70c059ae30b3927'
     RenoDx = '9150097cdee2953cdc9894d2e5606ea5100e6c8f95fc7bb1b407328b4391a07a'
     RenoDxArchive = '15481c492db76682e9a88917e7f78897351ecf088bfae9bca74a0c5b74ddd033'
+    Dlss3109Archive = '1823ec911c77482e6731447dfb0db3def8aa710e092f59f58c4c4c55285d492d'
+    Dlss3109 = '858ccff96360c3098db9264cd6f13d04a027e09b6ce7ad5bbc297570e824b4f2'
+    Nr3109Archive = 'dbeb1f2790b5c621887db99b1a56ac8bd5cb35207e8c074cbb806710f7460cab'
+    Nr3109 = 'cdfa6c1ec784867182164c7836f324f087b5c9f374d0c9fe46f54999feabf3ed'
 }
 
 function Write-Step([string]$Message) {
@@ -85,16 +92,16 @@ try {
         Write-Step "Using current-tree feeder add-on '$feeder'."
     }
     else {
-        $feeder = Download 'https://github.com/jlrouzies-fr/DLSS5-Feeder/releases/latest/download/dlss5-feed.addon64' `
-            (Join-Path $temp 'dlss5-feed.addon64') 'DLSS5 Feeder add-on'
+        # Upstream no longer publishes a standalone feeder, and its generic build lacks the CK3 path.
+        $feeder = (Resolve-Path -LiteralPath (Join-Path $scriptRoot 'ck3-package\binaries\dlss-payload\dlss5-feed.addon64')).Path
+        Write-Step "Using the committed CK3 feeder add-on '$feeder'."
     }
     if ($FeedLayerZip) {
         $layer = (Resolve-Path -LiteralPath $FeedLayerZip).Path
         Write-Step "Using current-tree Vulkan layer archive '$layer'."
     }
     else {
-        $layer = Download 'https://github.com/jlrouzies-fr/DLSS5-Feeder/releases/latest/download/feed-vk-layer.zip' `
-            (Join-Path $temp 'feed-vk-layer.zip') 'feeder Vulkan layer'
+        $layer = ''   # the package builder falls back to the layer committed in ck3-package\binaries
     }
     $dlss45 = Download 'https://raw.githubusercontent.com/NVIDIA/DLSS/refs/tags/v310.7.0/lib/Windows_x86_64/rel/nvngx_dlss.dll' `
         (Join-Path $temp 'nvngx_dlss_310.7.0.dll') 'NVIDIA DLSS 310.7.0' $script:Expected.Dlss45
@@ -109,10 +116,26 @@ try {
     $stockNr = Join-Path $temp 'nvngx_dlssnr_310.8.0.dll'
     Expand-One $stockArchive 'nvngx_dlssnr.dll' $stockNr $script:Expected.NrStock
 
-    $extendedArchive = Download 'https://github.com/RankFTW/rhi-repo/releases/download/dlssnr-310.8.SF-v2/nvngx_dlssnr_310.8.SF-v2.zip' `
-        (Join-Path $temp 'nvngx_dlssnr_310.8.SF-v2.zip') 'ShortFuse NR 310.8.SF-v2' $script:Expected.NrExtendedArchive
-    $extendedNr = Join-Path $temp 'nvngx_dlssnr_310.8.SF-v2.dll'
-    Expand-One $extendedArchive 'nvngx_dlssnr.dll' $extendedNr $script:Expected.NrExtended
+    if ($ExtendedNr -eq '310.9.16-RTX20-50') {
+        $extendedArchive = Download 'https://github.com/RankFTW/rhi-repo/releases/download/dlss-310.9.16/nvngx_dlss_310.9.16.zip' `
+            (Join-Path $temp 'nvngx_dlss_310.9.16.zip') 'candidate paired DLSS 310.9.16' $script:Expected.Dlss3109Archive
+        $extendedBase = Join-Path $temp 'nvngx_dlss_310.9.16.dll'
+        Expand-One $extendedArchive 'nvngx_dlss.dll' $extendedBase $script:Expected.Dlss3109
+
+        $extendedArchive = Download 'https://github.com/RankFTW/rhi-repo/releases/download/dlssnr-310.9.16/nvngx_dlssnr_310.9.16.zip' `
+            (Join-Path $temp 'nvngx_dlssnr_310.9.16.zip') 'candidate NR 310.9.16 (20/30/40/50)' $script:Expected.Nr3109Archive
+        $extendedNr = Join-Path $temp 'nvngx_dlssnr_310.9.16.dll'
+        Expand-One $extendedArchive 'nvngx_dlssnr.dll' $extendedNr $script:Expected.Nr3109
+        $extendedLabel = 'RHI DLSS 310.9.16 + NR 310.9.16 (20/30/40/50), unvalidated candidate'
+    }
+    else {
+        $extendedArchive = Download 'https://github.com/RankFTW/rhi-repo/releases/download/dlssnr-310.8.SF-v2/nvngx_dlssnr_310.8.SF-v2.zip' `
+            (Join-Path $temp 'nvngx_dlssnr_310.8.SF-v2.zip') 'ShortFuse NR 310.8.SF-v2' $script:Expected.NrExtendedArchive
+        $extendedNr = Join-Path $temp 'nvngx_dlssnr_310.8.SF-v2.dll'
+        Expand-One $extendedArchive 'nvngx_dlssnr.dll' $extendedNr $script:Expected.NrExtended
+        $extendedBase = $base3108
+        $extendedLabel = 'RHI DLSS 310.8.0 + ShortFuse NR 310.8.SF-v2'
+    }
 
     $renoArchive = Download 'https://github.com/RankFTW/rhi-repo/releases/download/renodx-dlss5-4.55/renodx-dlss5_4.55.zip' `
         (Join-Path $temp 'renodx-dlss5_4.55.zip') 'RenoDX DLSS 5 add-on 4.55' $script:Expected.RenoDxArchive
@@ -125,7 +148,7 @@ try {
         -Dlss45Runtime $dlss45 `
         -Dlss5Runtime $base3108 `
         -Dlss5NrRuntime $stockNr `
-        -Dlss5ExtendedRuntime $base3108 `
+        -Dlss5ExtendedRuntime $extendedBase `
         -Dlss5ExtendedNrRuntime $extendedNr `
         -RenoDxAddon $reno `
         -StreamlineRuntimeDirectory $StreamlineRuntimeDirectory `
@@ -166,7 +189,7 @@ Included locally:
 - DLSS5 Feeder add-on and Vulkan layer
 - NVIDIA DLSS 310.7.0 (DLSS 4.5 / Model M test profile)
 - RHI DLSS 310.8.0 + signed stock NR 310.8.0
-- RHI DLSS 310.8.0 + ShortFuse NR 310.8.SF-v2
+- $extendedLabel
 - RenoDX DLSS 5 add-on 4.55
 - NVIDIA Streamline Vulkan interposer (when -StreamlineRuntimeDirectory is supplied)
 - ReShade.fxh and VORT motion-vector shaders

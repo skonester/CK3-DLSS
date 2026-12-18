@@ -1,5 +1,5 @@
 // Compile the actual feeder effect with ReShade 6.8 Vulkan code generation.
-// Tooling setup: UPSTREAM-REVIEW-2026-10-02.md. No game or runtime DLLs are loaded.
+// Tooling setup: docs/UPSTREAM-REVIEW-2026-10-02.md. No game or runtime DLLs are loaded.
 #include "effect_parser.hpp"
 #include "effect_codegen.hpp"
 #include "effect_preprocessor.hpp"

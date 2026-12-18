@@ -19,7 +19,6 @@ param(
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$script:FeedLayerUrl = 'https://github.com/jlrouzies-fr/DLSS5-Feeder/releases/latest/download/feed-vk-layer.zip'
 
 function Write-Step([string]$Message) {
     Write-Host "[build CK3 package] $Message"
@@ -103,9 +102,17 @@ function Get-FeedLayerArchive([string]$LocalPath, [string]$Destination) {
     if ($LocalPath) {
         return [pscustomobject]@{ Path = (Assert-File $LocalPath 'Feeder Vulkan layer archive' 100); Source = 'Maintainer-supplied local archive' }
     }
-    Write-Step 'Downloading the feeder Vulkan layer from the upstream project release...'
-    Invoke-WebRequest -Uri $script:FeedLayerUrl -OutFile $Destination -UseBasicParsing -Headers @{ 'User-Agent' = 'CK3-DLSS-Package-Builder' }
-    return [pscustomobject]@{ Path = (Assert-File $Destination 'Feeder Vulkan layer archive' 100); Source = $script:FeedLayerUrl }
+    # Upstream releases no longer publish a standalone feed-vk-layer.zip. Without a supplied
+    # archive, use the layer and DXGI bootstrap committed with the package (what CI ships).
+    $binaries = Join-Path $PSScriptRoot 'ck3-package\binaries'
+    $staging = Join-Path (Split-Path -Parent $Destination) 'layer-committed'
+    Ensure-Directory $staging
+    foreach ($relative in @('dlss5-vulkan\VkLayer_feed_vk.dll', 'dlss5-vulkan\VkLayer_feed_vk.json', 'dxgi.dll')) {
+        Copy-Item -LiteralPath (Assert-File (Join-Path $binaries $relative) 'Committed feeder layer file') -Destination $staging -Force
+    }
+    Compress-Archive -Path (Join-Path $staging '*') -DestinationPath $Destination -Force
+    Write-Step 'Using the Vulkan layer and DXGI bootstrap committed in ck3-package\binaries.'
+    return [pscustomobject]@{ Path = (Assert-File $Destination 'Feeder Vulkan layer archive' 100); Source = 'Committed ck3-package\binaries layer' }
 }
 
 function Get-VersionFamily([string]$Value) {

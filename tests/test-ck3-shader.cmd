@@ -2,11 +2,11 @@
 setlocal
 cd /d "%~dp0.."
 if not exist build\compat-tests\reshade-source\source\effect_parser.hpp (
-    echo ERROR: Prepare pinned ReShade sources as documented in UPSTREAM-REVIEW-2026-10-02.md.
+    echo ERROR: Prepare pinned ReShade sources as documented in docs\UPSTREAM-REVIEW-2026-10-02.md.
     exit /b 2
 )
 if not exist build\compat-tests\ReShade.fxh (
-    echo ERROR: Prepare the pinned ReShade.fxh as documented in UPSTREAM-REVIEW-2026-10-02.md.
+    echo ERROR: Prepare the pinned ReShade.fxh as documented in docs\UPSTREAM-REVIEW-2026-10-02.md.
     exit /b 2
 )
 call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul

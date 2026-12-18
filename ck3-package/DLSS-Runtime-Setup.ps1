@@ -10,6 +10,10 @@ param(
     [string]$DlssRuntime,
     [string]$DlssNrRuntime,
     [string]$RenoDxAddon,
+    # Extended NR pair used when the package has no bundled DLSS5Extended runtimes.
+    # 310.9.16-RTX20-50 is an unvalidated candidate: opt in only for a test session.
+    [ValidateSet('310.8.SF-v2', '310.9.16-RTX20-50')]
+    [string]$ExtendedNr = '310.8.SF-v2',
     [switch]$AcceptRuntimeLicenses,
     [switch]$AllowUnsignedNvidiaRuntime,
     [switch]$ForceDownload
@@ -22,34 +26,47 @@ $ProgressPreference = 'SilentlyContinue'
 $script:Headers = @{ 'User-Agent' = 'CK3-DLSS-Portable' }
 $script:NvidiaLatestRelease = 'https://api.github.com/repos/NVIDIA/DLSS/releases/latest'
 $script:NvidiaLicense = 'https://github.com/NVIDIA/DLSS/blob/main/LICENSE.txt'
-$script:RhiManifest = 'https://raw.githubusercontent.com/RankFTW/RHI/main/dlss_manifest.json'
 $script:RhiReleases = 'https://api.github.com/repos/RankFTW/RHI/releases/latest'
-$script:RhiRepoReleases = 'https://api.github.com/repos/RankFTW/rhi-repo/releases?per_page=100'
-# RHI's manifest has no compatibility or hash fields. These reviewed pairs fail closed if
-# the manifest changes, especially for the unsigned ShortFuse variants.
+$script:RhiDownloads = 'https://github.com/RankFTW/rhi-repo/releases/download'
+# Reviewed RHI pairs, pinned by release tag and SHA-256. RHI's manifest carries no hashes and
+# relabels its entries (e.g. "310.8.2 (20/30/40/50)"), so it is not used to pick a runtime.
 $script:RhiPairPolicy = @{
     '310.8.0' = [ordered]@{
         BaseVersion = '310.8.0'
+        BaseTag = 'dlss-310.8.0'
+        BaseArchive = 'nvngx_dlss_310.8.0.zip'
         BaseArchiveSha256 = 'fb481660f7e952b87f91760e3afd7f9dc14cd2c3361b470e948d6346e4323009'
         BaseDllSha256 = 'c85f971ce023c9f3492fc7455f0b01a24ba18ea39636407a846902c4360b0b7e'
+        NrTag = 'dlssnr-310.8.0'
+        NrArchive = 'nvngx_dlssnr_310.8.0.zip'
         NrArchiveSha256 = '388c0a7912e15ec911b9c9e11a692142b11fe387ddf2b637d8c358138fffb3ac'
         NrDllSha256 = 'e16bcf15e16e13f527491cdf7845b2fe6521a738d8f7c9c721866a8496e1fc8e'
         Modified = $false
     }
-    '310.8.SF' = [ordered]@{
-        BaseVersion = '310.8.0'
-        BaseArchiveSha256 = 'fb481660f7e952b87f91760e3afd7f9dc14cd2c3361b470e948d6346e4323009'
-        BaseDllSha256 = 'c85f971ce023c9f3492fc7455f0b01a24ba18ea39636407a846902c4360b0b7e'
-        NrArchiveSha256 = '4de991bf3a1cf5ba95c6621c2a5203299e823ea11bf1702513281b85aa4dc449'
-        NrDllSha256 = '4c5bd1171c7336b4b04fb394de51da285ab6ead6f922d7afdec163f71c319d74'
-        Modified = $true
-    }
     '310.8.SF-v2' = [ordered]@{
         BaseVersion = '310.8.0'
+        BaseTag = 'dlss-310.8.0'
+        BaseArchive = 'nvngx_dlss_310.8.0.zip'
         BaseArchiveSha256 = 'fb481660f7e952b87f91760e3afd7f9dc14cd2c3361b470e948d6346e4323009'
         BaseDllSha256 = 'c85f971ce023c9f3492fc7455f0b01a24ba18ea39636407a846902c4360b0b7e'
+        NrTag = 'dlssnr-310.8.SF-v2'
+        NrArchive = 'nvngx_dlssnr_310.8.SF-v2.zip'
         NrArchiveSha256 = '1da35941894994eb087e017577829e492454e9bae3a6a9397027069ceb74955c'
         NrDllSha256 = '6eb209e764f39872625debd6abaf45e2bb6322f6f270f781f70c059ae30b3927'
+        Modified = $true
+    }
+    # Candidate, not yet run in CK3. Base is RHI's NVIDIA-signed 310.9.16 build (not the
+    # NVIDIA/DLSS GitHub one); the NR is unsigned, listed by RHI as "310.9.16 (20/30/40/50)".
+    '310.9.16-RTX20-50' = [ordered]@{
+        BaseVersion = '310.9.16'
+        BaseTag = 'dlss-310.9.16'
+        BaseArchive = 'nvngx_dlss_310.9.16.zip'
+        BaseArchiveSha256 = '1823ec911c77482e6731447dfb0db3def8aa710e092f59f58c4c4c55285d492d'
+        BaseDllSha256 = '858ccff96360c3098db9264cd6f13d04a027e09b6ce7ad5bbc297570e824b4f2'
+        NrTag = 'dlssnr-310.9.16'
+        NrArchive = 'nvngx_dlssnr_310.9.16.zip'
+        NrArchiveSha256 = 'dbeb1f2790b5c621887db99b1a56ac8bd5cb35207e8c074cbb806710f7460cab'
+        NrDllSha256 = 'cdfa6c1ec784867182164c7836f324f087b5c9f374d0c9fe46f54999feabf3ed'
         Modified = $true
     }
 }
@@ -287,36 +304,6 @@ function Get-OfficialDlssRuntime([string]$CacheRoot, [string]$LocalPath) {
     return [pscustomobject]@{ Info = $info; Version = $tag.TrimStart('v'); Source = $uri }
 }
 
-function Get-RhiNrRuntime([string]$CacheRoot, [bool]$Extended, [string]$LocalPath) {
-    if ($LocalPath) {
-        $info = Assert-PeFile $LocalPath 'NVIDIA DLSS Neural Rendering runtime' $true $true $Extended
-        return [pscustomobject]@{ Info = $info; Version = $info.FileVersion; Source = 'Pre-bundled or supplied local file' }
-    }
-
-    $manifest = Get-RemoteJson $script:RhiManifest 'the RHI runtime manifest'
-    $entries = @($manifest.dlssnr)
-    if ($Extended) {
-        $entry = $entries | Where-Object { [string]$_.version -match '(?i)SF' } | Select-Object -First 1
-    }
-    else {
-        $entry = $entries | Where-Object { [string]$_.version -notmatch '(?i)SF' } | Select-Object -First 1
-    }
-    if (-not $entry -or -not $entry.url) {
-        $kind = if ($Extended) { 'ShortFuse compatibility' } else { 'stock' }
-        throw "The RHI manifest does not currently list a $kind DLSS Neural Rendering runtime."
-    }
-
-    $safeVersion = ([string]$entry.version) -replace '[^0-9A-Za-z._-]', '_'
-    $archive = Join-Path $CacheRoot "nvngx_dlssnr_$safeVersion.zip"
-    $destination = Join-Path $CacheRoot "nvngx_dlssnr_$safeVersion.dll"
-    if ($ForceDownload -or -not (Test-Path -LiteralPath $destination -PathType Leaf)) {
-        Save-Download ([string]$entry.url) $archive "DLSS Neural Rendering $($entry.version) from RHI"
-        Copy-ArchivePayload $archive 'nvngx_dlssnr.dll' $destination 'DLSS Neural Rendering'
-    }
-    $info = Assert-PeFile $destination 'NVIDIA DLSS Neural Rendering runtime' $true $true $Extended
-    return [pscustomobject]@{ Info = $info; Version = [string]$entry.version; Source = [string]$entry.url }
-}
-
 function Get-PairedRhiRuntimes(
     [string]$CacheRoot,
     [bool]$Extended,
@@ -329,8 +316,8 @@ function Get-PairedRhiRuntimes(
     if ($LocalDlssPath -and $LocalNrPath) {
         $dlssInfo = Assert-PeFile $LocalDlssPath 'NVIDIA DLSS runtime' $true $true $false
         $nrInfo = Assert-PeFile $LocalNrPath 'NVIDIA DLSS Neural Rendering runtime' $true $true $Extended
-        $baseMatch = [regex]::Match([string]$dlssInfo.FileVersion, '^(\d+\.\d+)')
-        $nrMatch = [regex]::Match([string]$nrInfo.FileVersion, '^(\d+\.\d+)')
+        $baseMatch = [regex]::Match(([string]$dlssInfo.FileVersion).Replace(',', '.'), '^(\d+\.\d+)')
+        $nrMatch = [regex]::Match(([string]$nrInfo.FileVersion).Replace(',', '.'), '^(\d+\.\d+)')
         if ($baseMatch.Success -and $nrMatch.Success -and $baseMatch.Groups[1].Value -ne $nrMatch.Groups[1].Value) {
             throw "The supplied DLSS ($($dlssInfo.FileVersion)) and NR ($($nrInfo.FileVersion)) runtimes are from different version families."
         }
@@ -340,40 +327,19 @@ function Get-PairedRhiRuntimes(
         }
     }
 
-    $manifest = Get-RemoteJson $script:RhiManifest 'the RHI runtime manifest'
-    $nrEntries = @($manifest.dlssnr)
-    if ($Extended) {
-        $nrEntry = $nrEntries | Where-Object { [string]$_.version -match '(?i)SF' } | Select-Object -First 1
-    }
-    else {
-        $nrEntry = $nrEntries | Where-Object { [string]$_.version -notmatch '(?i)SF' } | Select-Object -First 1
-    }
-    if (-not $nrEntry -or -not $nrEntry.url) { throw 'RHI does not currently list the requested Neural Rendering tier.' }
-
-    $nrVersion = [string]$nrEntry.version
+    $nrVersion = if ($Extended) { $ExtendedNr } else { '310.8.0' }
     $policy = $script:RhiPairPolicy[$nrVersion]
-    if (-not $policy) {
-        throw "RHI selected unreviewed NR runtime '$nrVersion'. This bootstrap fails closed until its matching base runtime and hashes are audited."
-    }
+    if (-not $policy) { throw "No reviewed RHI runtime pair named '$nrVersion'." }
     if ([bool]$policy.Modified -ne $Extended) { throw "Runtime policy for '$nrVersion' does not match the requested profile tier." }
-    $baseEntry = @($manifest.dlss) |
-        Where-Object { [string]$_.version -eq [string]$policy.BaseVersion } |
-        Select-Object -First 1
-    if (-not $baseEntry -or -not $baseEntry.url) {
-        throw "RHI does not list required base DLSS $($policy.BaseVersion) for NR $nrVersion."
-    }
-
-    foreach ($candidate in @([string]$baseEntry.url, [string]$nrEntry.url)) {
-        $uri = [Uri]$candidate
-        if ($uri.Scheme -ne 'https' -or $uri.Host -ne 'github.com') { throw "RHI returned an unexpected runtime URL: '$candidate'" }
-    }
+    $baseUrl = "$($script:RhiDownloads)/$($policy.BaseTag)/$($policy.BaseArchive)"
+    $nrUrl = "$($script:RhiDownloads)/$($policy.NrTag)/$($policy.NrArchive)"
 
     $baseArchive = Join-Path $CacheRoot "nvngx_dlss_$($policy.BaseVersion)_rhi.zip"
     $baseDll = Join-Path $CacheRoot "nvngx_dlss_$($policy.BaseVersion)_rhi.dll"
     $needBase = $ForceDownload -or -not (Test-Path -LiteralPath $baseDll -PathType Leaf)
     if (-not $needBase) { $needBase = (Get-Sha256 $baseDll) -ne [string]$policy.BaseDllSha256 }
     if ($needBase) {
-        Save-Download ([string]$baseEntry.url) $baseArchive "paired DLSS $($policy.BaseVersion) from RHI"
+        Save-Download $baseUrl $baseArchive "paired DLSS $($policy.BaseVersion) from RHI"
         if ((Get-Sha256 $baseArchive) -ne [string]$policy.BaseArchiveSha256) { throw 'The paired DLSS archive did not match its reviewed SHA-256.' }
         Copy-ArchivePayload $baseArchive 'nvngx_dlss.dll' $baseDll 'paired NVIDIA DLSS runtime'
     }
@@ -385,7 +351,7 @@ function Get-PairedRhiRuntimes(
     $needNr = $ForceDownload -or -not (Test-Path -LiteralPath $nrDll -PathType Leaf)
     if (-not $needNr) { $needNr = (Get-Sha256 $nrDll) -ne [string]$policy.NrDllSha256 }
     if ($needNr) {
-        Save-Download ([string]$nrEntry.url) $nrArchive "DLSS Neural Rendering $nrVersion from RHI"
+        Save-Download $nrUrl $nrArchive "DLSS Neural Rendering $nrVersion from RHI"
         if ((Get-Sha256 $nrArchive) -ne [string]$policy.NrArchiveSha256) { throw 'The DLSS NR archive did not match its reviewed SHA-256.' }
         Copy-ArchivePayload $nrArchive 'nvngx_dlssnr.dll' $nrDll 'DLSS Neural Rendering'
     }
@@ -394,8 +360,8 @@ function Get-PairedRhiRuntimes(
     $dlssInfo = Assert-PeFile $baseDll 'NVIDIA DLSS runtime' $true $true $false
     $nrInfo = Assert-PeFile $nrDll 'NVIDIA DLSS Neural Rendering runtime' $true $true $Extended
     return [pscustomobject]@{
-        Dlss = [pscustomobject]@{ Info = $dlssInfo; Version = [string]$policy.BaseVersion; Source = [string]$baseEntry.url }
-        Nr = [pscustomobject]@{ Info = $nrInfo; Version = $nrVersion; Source = [string]$nrEntry.url }
+        Dlss = [pscustomobject]@{ Info = $dlssInfo; Version = [string]$policy.BaseVersion; Source = $baseUrl }
+        Nr = [pscustomobject]@{ Info = $nrInfo; Version = $nrVersion; Source = $nrUrl }
     }
 }
 function Get-RenoDxAddon([string]$CacheRoot, [string]$LocalPath) {
@@ -592,7 +558,7 @@ function Install-ActiveProfile(
         }
         Sources = [ordered]@{
             NvidiaLicense = $script:NvidiaLicense
-            RhiManifest = $script:RhiManifest
+            RhiDownloads = $script:RhiDownloads
             RhiProject = $script:RhiProject
         }
     }

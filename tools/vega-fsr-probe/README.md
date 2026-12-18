@@ -83,4 +83,4 @@ To rebuild the bundled generic test shader (developer tool only):
 glslangValidator -V shaders\compute_check.comp -o shaders\compute_check.spv
 ```
 
-On this machine, the recorded 1080p comparison passed output validation but measured 1.30 ms median for rendering-GPU FSR versus 19.00 ms for the full offload route. See `FSR31-VEGA-OFFLOAD.md` in the repository root for the recorded findings and limits.
+On this machine, the recorded 1080p comparison passed output validation but measured 1.30 ms median for rendering-GPU FSR versus 19.00 ms for the full offload route. See [`docs/FSR31-VEGA-OFFLOAD.md`](../../docs/FSR31-VEGA-OFFLOAD.md) for the recorded findings and limits.

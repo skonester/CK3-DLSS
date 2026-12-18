@@ -129,7 +129,7 @@ static inline bool SameHistory(const Atlas &previous, const Atlas &next)
 
 // Frontier 3: why SameHistory failed, as bits (one layout change can have several causes).
 // Zero exactly when SameHistory is true. Geometry only: a same-place replacement of one
-// character by another is invisible here and needs source identity (frontier3.md section 3).
+// character by another is invisible here and needs source identity (docs/frontier3.md section 3).
 enum : uint32_t
 {
     kHistoryCanvas     = 1,    // atlas dimensions changed
