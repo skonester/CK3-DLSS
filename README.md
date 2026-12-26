@@ -177,6 +177,14 @@ Built on DLSS5 Feeder, ReShade, VORT shaders, RenoDX and RHI, Lilium HDR shaders
 See [`THIRD-PARTY-NOTICES.md`](ck3-package/THIRD-PARTY-NOTICES.md) and
 [`THIRD-PARTY-LICENSES`](ck3-package/THIRD-PARTY-LICENSES).
 
+The original code and application in this repository are licensed under
+[GNU GPL v3.0](LICENSE) (`GPL-3.0-only`). The MIT license and copyright notice for
+Jean-Laurent ROUZIES' original DLSS5 Feeder contributions are preserved in
+[`Jean-Laurent-Rouzies-MIT.txt`](ck3-package/THIRD-PARTY-LICENSES/Jean-Laurent-Rouzies-MIT.txt);
+that notice does not make the entire repository MIT-licensed. Third-party components, SDKs,
+runtime files, and assets retain their own licenses or distribution restrictions and are not
+relicensed by this repository's license.
+
 ## Screenshots
 
 | Vanilla | DLSS 5 |

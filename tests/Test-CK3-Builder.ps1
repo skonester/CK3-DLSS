@@ -105,9 +105,13 @@ try {
     Assert-True (Test-Path -LiteralPath (Join-Path $thinOutput 'THIRD-PARTY-LICENSES\Lilium-GPL-3.0.txt') -PathType Leaf) 'Bootstrap is missing the Lilium GPL license.'
 
     Assert-True (-not (Test-Path -LiteralPath (Join-Path $thinOutput 'binaries\dlss-payload\runtimes\DLSS45\nvngx_dlss.dll') -PathType Leaf)) 'Bootstrap unexpectedly contains DLSS.'
-    foreach ($license in @('DLSS5-Feeder-LICENSE.txt', 'MinHook-LICENSE.txt', 'Dear-ImGui-LICENSE.txt', 'ReShade-LICENSE.txt', 'NIGos-bridge-LICENSE.txt')) {
+    foreach ($license in @('DLSS5-Feeder-LICENSE.txt', 'Jean-Laurent-Rouzies-MIT.txt', 'MinHook-LICENSE.txt', 'Dear-ImGui-LICENSE.txt', 'ReShade-LICENSE.txt', 'NIGos-bridge-LICENSE.txt')) {
         Assert-True (Test-Path -LiteralPath (Join-Path $thinOutput "THIRD-PARTY-LICENSES\$license") -PathType Leaf) "License bundle is missing $license."
     }
+    $applicationLicense = Get-Content -LiteralPath (Join-Path $thinOutput 'THIRD-PARTY-LICENSES\DLSS5-Feeder-LICENSE.txt') -Raw
+    Assert-True ($applicationLicense -match 'GNU GENERAL PUBLIC LICENSE\s+Version 3') 'Bootstrap is missing the application GPL-3.0 license.'
+    $jeanLicense = Get-Content -LiteralPath (Join-Path $thinOutput 'THIRD-PARTY-LICENSES\Jean-Laurent-Rouzies-MIT.txt') -Raw
+    Assert-True ($jeanLicense -match 'Copyright \(c\) 2026 Jean-Laurent ROUZIES') 'Bootstrap is missing Jean-Laurent ROUZIES'' MIT copyright notice.'
     $provenance = Get-Content -LiteralPath (Join-Path $thinOutput 'BUILD-PROVENANCE.txt') -Raw
     Assert-True ($provenance -match 'maintainer-supplied CK3 fork build') 'Provenance does not identify the fork build.'
     Assert-True ($provenance -match 'ReShade=not bundled') 'Provenance does not record first-run acquisition.'

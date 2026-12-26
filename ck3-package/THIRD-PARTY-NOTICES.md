@@ -3,6 +3,9 @@
 This package combines or acquires components from separate projects. They remain the property of
 their respective authors and retain their own licenses and distribution terms.
 
+- **DLSS5 Feeder portions originally authored by Jean-Laurent ROUZIES** — MIT; the copyright and
+  permission notice are preserved in `THIRD-PARTY-LICENSES\Jean-Laurent-Rouzies-MIT.txt`. The
+  combined application and this repository's original code are licensed under GPL-3.0-only.
 - **ReShade** and **reshade-shaders** — <https://github.com/crosire/reshade> and
   <https://github.com/crosire/reshade-shaders>
 - **Lilium HDR Shaders 2026.02.28** — <https://github.com/EndlesslyFlowering/ReShade_HDR_shaders>

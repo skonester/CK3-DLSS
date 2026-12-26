@@ -239,6 +239,7 @@ try {
     $licenseRoot = Join-Path $output 'THIRD-PARTY-LICENSES'
     Ensure-Directory $licenseRoot
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'LICENSE') -Destination (Join-Path $licenseRoot 'DLSS5-Feeder-LICENSE.txt') -Force
+    Copy-Item -LiteralPath (Join-Path $template 'THIRD-PARTY-LICENSES\Jean-Laurent-Rouzies-MIT.txt') -Destination (Join-Path $licenseRoot 'Jean-Laurent-Rouzies-MIT.txt') -Force
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'external\\minhook\\LICENSE.txt') -Destination (Join-Path $licenseRoot 'MinHook-LICENSE.txt') -Force
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'external\\imgui\\LICENSE.txt') -Destination (Join-Path $licenseRoot 'Dear-ImGui-LICENSE.txt') -Force
 
